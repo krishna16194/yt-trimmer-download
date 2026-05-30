@@ -33,6 +33,30 @@ from flask import (
 
 app = Flask(__name__)
 
+# The front-end may be served from a different origin (e.g. Cloudflare Pages)
+# while this backend runs elsewhere. ALLOWED_ORIGIN restricts who may call the
+# API; default "*" is convenient but set it to your Cloudflare URL in prod.
+ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "*")
+
+
+@app.after_request
+def add_cors_headers(resp):
+    resp.headers["Access-Control-Allow-Origin"] = ALLOWED_ORIGIN
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    # Let the browser read the filename we attach on the download response.
+    existing = resp.headers.get("Access-Control-Expose-Headers")
+    resp.headers["Access-Control-Expose-Headers"] = existing or "X-Filename"
+    return resp
+
+
+@app.before_request
+def short_circuit_preflight():
+    # Browsers send an OPTIONS preflight before cross-origin JSON POSTs.
+    if request.method == "OPTIONS":
+        return ("", 204)
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOWNLOAD_DIR = os.path.join(BASE_DIR, "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
@@ -153,7 +177,24 @@ FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 
 @app.route("/")
 def index():
-    return render_template("index.html", ffmpeg_ok=bool(FFMPEG_DIR))
+    return render_template("index.html")
+
+
+@app.route("/health")
+def health():
+    """Lightweight status the front-end polls to show the ffmpeg warning."""
+    return jsonify(ok=True, ffmpeg_ok=bool(FFMPEG_DIR), deno_ok=bool(DENO_DIR))
+
+
+@app.route("/config.js")
+def config_js():
+    """Serve the front-end's API_BASE config.
+
+    Locally this returns an empty base so the page calls this same Flask
+    server. On Cloudflare the static templates/config.js (with the real
+    backend URL) is served instead, so the page reaches this backend.
+    """
+    return send_file(os.path.join(BASE_DIR, "templates", "config.js"))
 
 
 @app.route("/favicon.ico")
@@ -397,10 +438,13 @@ def file(job_id):
 
 
 if __name__ == "__main__":
+    # PORT/HOST are set by most hosting platforms; default to a local bind.
+    port = int(os.environ.get("PORT", "5000"))
+    host = os.environ.get("HOST", "127.0.0.1")
     print("=" * 60)
     print(" YouTube Trimmer & Downloader")
-    print(" Open:  http://127.0.0.1:5000")
+    print(f" Open:  http://{host}:{port}")
     print(f" ffmpeg: {FFMPEG_DIR or 'NOT FOUND'}")
     print(f" deno:   {DENO_DIR or 'NOT FOUND (downloads may be throttled)'}")
     print("=" * 60)
-    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
+    app.run(host=host, port=port, debug=False, threaded=True)
