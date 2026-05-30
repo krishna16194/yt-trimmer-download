@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Trimmer &amp; Downloader</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      --card:#ffffff; --surface:#eef1fb; --surface2:#e3e8f8;
+      --line:#dce2f1; --txt:#1b2236; --muted:#5c647c;
+      --accent:#ff4757; --accent2:#7c5cff; --ok:#16a34a; --err:#dc2626;
+      --fill:linear-gradient(90deg,#7c5cff,#ff4757);
+      --shadow:0 20px 50px rgba(50,40,110,.20);
+      --page:radial-gradient(1100px 520px at 10% -10%,#cdbdff 0%,transparent 58%),
+             radial-gradient(950px 500px at 105% 0%,#ffc9dd 0%,transparent 55%),
+             linear-gradient(160deg,#e7e9fb 0%,#dde2f6 100%);
+    }
+    body.dark {
+      --card:#1a2334; --surface:#222d46; --surface2:#2b3756;
+      --line:#33405f; --txt:#eef1fb; --muted:#98a4c2;
+      --accent:#ff6b78; --accent2:#9d86ff; --ok:#4ade80; --err:#ff7a7a;
+      --fill:linear-gradient(90deg,#9d86ff,#ff6b78);
+      --shadow:0 20px 50px rgba(0,0,0,.55);
+      --page:radial-gradient(1100px 520px at 10% -10%,#2c1f63 0%,transparent 58%),
+             radial-gradient(950px 500px at 105% 0%,#3d1838 0%,transparent 55%),
+             linear-gradient(160deg,#10172a 0%,#161f3a 100%);
+    }
+    * { box-sizing:border-box; }
+    html,body { margin:0; min-height:100%; }
+    body {
+      font-family:"Segoe UI",system-ui,Roboto,sans-serif; color:var(--txt);
+      background:var(--page); background-attachment:fixed;
+      display:flex; justify-content:center; padding:48px 16px;
+      transition:background .3s, color .3s;
+    }
+    .wrap { width:100%; max-width:680px; }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+    .brand .logo { width:46px; height:46px; border-radius:13px; display:grid;
+      place-items:center; background:var(--fill);
+      box-shadow:0 8px 22px rgba(124,92,255,.4); }
+    .brand .logo svg { width:24px; height:24px; }
+    .brand h1 { font-size:24px; margin:0; }
+    .brand p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+    .theme-btn { margin-left:auto; width:42px; height:42px; border-radius:12px;
+      border:1px solid var(--line); background:var(--card); color:var(--txt);
+      font-size:19px; cursor:pointer; box-shadow:var(--shadow); transition:transform .15s; }
+    .theme-btn:hover { transform:translateY(-1px); }
+    .theme-btn:active { transform:scale(.94); }
+
+    .card {
+      background:var(--card); border:1px solid var(--line); border-radius:20px;
+      padding:26px; box-shadow:var(--shadow);
+    }
+    .field-label { font-size:12px; letter-spacing:.5px; text-transform:uppercase;
+      color:var(--muted); margin:0 0 8px; font-weight:700;
+      display:flex; justify-content:space-between; align-items:center; }
+
+    .url-row { position:relative; }
+    .url-row input { width:100%; padding:15px 46px 15px 16px; font-size:15px;
+      border-radius:13px; border:1px solid var(--line); background:var(--surface);
+      color:var(--txt); transition:border .2s, box-shadow .2s; }
+    .url-row input:focus { outline:none; border-color:var(--accent2); background:#fff;
+      box-shadow:0 0 0 3px rgba(124,92,255,.18); }
+    .url-row .badge { position:absolute; right:12px; top:50%; transform:translateY(-50%);
+      font-size:18px; }
+
+    .preview { display:none; margin-top:18px; border-radius:15px; overflow:hidden;
+      border:1px solid var(--line); background:var(--surface); }
+    .preview.show { display:block; animation:fade .35s ease; }
+    @keyframes fade { from{opacity:0;transform:translateY(8px)} to{opacity:1} }
+    .player-wrap { position:relative; aspect-ratio:16/9; background:#000; }
+    .player-wrap iframe, .player-wrap #player { width:100%; height:100%; border:0; display:block; }
+    .pmeta { padding:13px 15px; display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+    .pmeta b { font-size:15px; line-height:1.35; display:block; }
+    .pmeta span { color:var(--muted); font-size:13px; }
+    .pmeta .dur-chip { background:var(--accent2); color:#fff; padding:3px 9px; border-radius:7px;
+      font-size:13px; font-weight:600; white-space:nowrap; }
+
+    .section { margin-top:22px; opacity:.45; pointer-events:none; transition:opacity .3s; }
+    .section.active { opacity:1; pointer-events:auto; }
+
+    .grab-row { display:flex; gap:10px; margin-bottom:12px; }
+    .grab-row button { flex:1; padding:9px; border-radius:10px; cursor:pointer;
+      font-size:13px; font-weight:600; color:var(--accent2);
+      background:rgba(124,92,255,.1); border:1px solid rgba(124,92,255,.35); }
+    .grab-row button:hover { background:rgba(124,92,255,.18); }
+
+    .slider { position:relative; height:38px; margin:6px 4px 2px; }
+    .slider .track { position:absolute; top:50%; left:0; right:0; height:6px;
+      transform:translateY(-50%); border-radius:6px; background:var(--surface2); }
+    .slider .range { position:absolute; top:50%; height:6px; transform:translateY(-50%);
+      border-radius:6px; background:var(--fill); }
+    .slider input[type=range] { position:absolute; top:0; left:0; width:100%; height:38px;
+      margin:0; background:none; pointer-events:none; -webkit-appearance:none; appearance:none; }
+    .slider input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none;
+      pointer-events:auto; width:20px; height:20px; border-radius:50%; background:#fff;
+      border:3px solid var(--accent2); cursor:pointer; box-shadow:0 2px 6px rgba(60,70,120,.35); }
+    .slider input[type=range]::-moz-range-thumb { pointer-events:auto; width:18px; height:18px;
+      border-radius:50%; background:#fff; border:3px solid var(--accent2); cursor:pointer; }
+
+    .times { display:flex; gap:14px; margin-top:6px; }
+    .times .tbox { flex:1; background:var(--surface); border:1px solid var(--line);
+      border-radius:12px; padding:10px 12px; }
+    .times .tbox label { display:block; font-size:11px; color:var(--muted);
+      text-transform:uppercase; letter-spacing:.5px; margin-bottom:4px; }
+    .times .tbox .row2 { display:flex; align-items:center; gap:6px; }
+    .times .tbox input { width:100%; background:none; border:none; color:var(--txt);
+      font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .times .tbox input:focus { outline:none; }
+    .nudge { display:flex; flex-direction:column; gap:3px; }
+    .nudge button { width:24px; height:17px; border-radius:5px; border:1px solid var(--line);
+      background:#fff; color:var(--muted); font-size:11px; line-height:1;
+      cursor:pointer; padding:0; }
+    .nudge button:hover { background:var(--surface2); color:var(--txt); }
+
+    .presets { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .presets button { background:var(--surface); border:1px solid var(--line);
+      color:var(--muted); border-radius:20px; padding:6px 13px; font-size:12px;
+      cursor:pointer; font-weight:600; }
+    .presets button:hover { color:var(--accent2); border-color:var(--accent2); }
+    .clip-len { text-align:center; margin-top:12px; color:var(--muted); font-size:13px; }
+    .clip-len b { color:var(--txt); }
+
+    .opts { display:flex; gap:14px; margin-top:6px; flex-wrap:wrap; }
+    .seg { display:flex; background:var(--surface); border:1px solid var(--line);
+      border-radius:12px; padding:4px; gap:4px; flex:1; min-width:200px; }
+    .seg button { flex:1; border:none; background:none; color:var(--muted); padding:10px;
+      border-radius:9px; cursor:pointer; font-size:14px; font-weight:600; }
+    .seg button.on { background:var(--fill); color:#fff; box-shadow:0 4px 12px rgba(124,92,255,.3); }
+    .picker { flex:1; min-width:160px; }
+    .picker select { width:100%; height:100%; min-height:46px; padding:0 12px;
+      border-radius:12px; border:1px solid var(--line); background:var(--surface);
+      color:var(--txt); font-size:14px; font-weight:600; cursor:pointer; }
+    .picker.hide { display:none; }
+
+    .seg.cut { margin-top:14px; max-width:100%; }
+    .seg.cut button.on { background:linear-gradient(90deg,#3b82f6,#06b6d4);
+      box-shadow:0 4px 12px rgba(59,130,246,.3); }
+
+    .progress { display:none; margin-top:18px; }
+    .progress.show { display:block; }
+    .progress .bar { height:10px; border-radius:6px; background:var(--surface2); overflow:hidden; }
+    .progress .fillbar { height:100%; width:0%; border-radius:6px; background:var(--fill);
+      transition:width .25s ease; }
+    .progress .fillbar.indet { width:35% !important; animation:indet 1.1s ease-in-out infinite; }
+    @keyframes indet { 0%{margin-left:-35%} 100%{margin-left:100%} }
+    .progress .ptext { text-align:center; margin-top:8px; font-size:13px; color:var(--muted);
+      font-variant-numeric:tabular-nums; }
+
+    .go { width:100%; margin-top:24px; padding:16px; border:none; border-radius:14px;
+      background:var(--fill); color:#fff; font-size:16px; font-weight:700; cursor:pointer;
+      box-shadow:0 12px 26px rgba(255,71,87,.3); transition:transform .1s, opacity .2s; }
+    .go:active { transform:scale(.99); }
+    .go:disabled { opacity:.5; cursor:not-allowed; }
+
+    .status { margin-top:16px; text-align:center; font-size:14px; min-height:20px; }
+    .status.err { color:var(--err); } .status.ok { color:var(--ok); }
+    .spin { display:inline-block; width:15px; height:15px; border:2px solid var(--accent2);
+      border-top-color:transparent; border-radius:50%; margin-right:8px;
+      animation:s .7s linear infinite; vertical-align:-2px; }
+    @keyframes s { to { transform:rotate(360deg); } }
+    .warn { margin:0 0 18px; padding:11px 14px; border-radius:11px;
+      background:#fff7e6; border:1px solid #ffe2a8; color:#92600b; font-size:13px; }
+    .hint { color:var(--muted); font-size:12px; margin-top:8px; padding:0 4px; }
+
+    .guide { margin-top:16px; background:var(--card); border:1px solid var(--line);
+      border-radius:16px; padding:4px 20px; box-shadow:var(--shadow); }
+    .guide summary { cursor:pointer; padding:16px 0; font-size:15px; font-weight:700;
+      list-style:none; display:flex; align-items:center; gap:8px; }
+    .guide summary::-webkit-details-marker { display:none; }
+    .guide summary::before { content:"›"; font-size:20px; transition:transform .2s; color:var(--accent2); }
+    .guide[open] summary::before { transform:rotate(90deg); }
+    .guide .body { padding:0 0 12px; }
+    .guide dl { margin:0; }
+    .guide dt { font-weight:700; font-size:14px; margin-top:16px; display:flex; align-items:center; gap:7px; }
+    .guide dd { margin:5px 0 0; color:var(--muted); font-size:13.5px; line-height:1.55; }
+    .guide dd b { color:var(--txt); font-weight:600; }
+    .guide .divider { height:1px; background:var(--line); margin:16px 0 0; }
+  </style>
+</head>
+<body class="dark">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 64 64"><path d="M25 19 L48 32 L25 45 Z" fill="#fff"/></svg>
+      </div>
+      <div>
+        <h1>YouTube Trimmer</h1>
+        <p>Clip any part of a video — download as MP4 or MP3.</p>
+      </div>
+      <button class="theme-btn" id="themeBtn" title="Toggle light / dark">🌙</button>
+    </div>
+
+    <div class="card">
+      {% if not ffmpeg_ok %}
+      <div class="warn">⚠️ ffmpeg wasn't found — trimming won't work until it's installed and the app restarts.</div>
+      {% endif %}
+
+      <!-- STEP 1: URL -->
+      <p class="field-label">YouTube link</p>
+      <div class="url-row">
+        <input type="text" id="url" placeholder="Paste a YouTube URL here…" autocomplete="off" />
+        <span class="badge" id="urlBadge"></span>
+      </div>
+
+      <div class="preview" id="preview">
+        <div class="player-wrap"><div id="player"></div></div>
+        <div class="pmeta">
+          <div><b id="title"></b><span id="sub"></span></div>
+          <span class="dur-chip" id="durChip"></span>
+        </div>
+      </div>
+
+      <!-- STEP 2: TIMES -->
+      <div class="section" id="timeSec">
+        <p class="field-label">
+          <span>Trim window</span>
+          <span style="font-weight:400;text-transform:none;letter-spacing:0">▶ play the video, then grab the moment</span>
+        </p>
+        <div class="grab-row">
+          <button id="grabStart">⏱ Set <b>From</b> to player time</button>
+          <button id="grabEnd">⏱ Set <b>To</b> to player time</button>
+        </div>
+        <div class="slider" id="slider">
+          <div class="track"></div>
+          <div class="range" id="rangeFill"></div>
+          <input type="range" id="rStart" min="0" max="100" value="0" step="1" />
+          <input type="range" id="rEnd" min="0" max="100" value="100" step="1" />
+        </div>
+        <div class="times">
+          <div class="tbox">
+            <label>From</label>
+            <div class="row2">
+              <input type="text" id="startT" value="0:00" />
+              <div class="nudge"><button data-n="start" data-d="1">▲</button><button data-n="start" data-d="-1">▼</button></div>
+            </div>
+          </div>
+          <div class="tbox">
+            <label>To</label>
+            <div class="row2">
+              <input type="text" id="endT" value="0:00" />
+              <div class="nudge"><button data-n="end" data-d="1">▲</button><button data-n="end" data-d="-1">▼</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="presets" id="presets">
+          <button data-len="15">First 15s</button>
+          <button data-len="30">First 30s</button>
+          <button data-len="60">First 1 min</button>
+          <button data-len="full">Whole video</button>
+        </div>
+        <div class="clip-len">Clip length: <b id="clipLen">0:00</b></div>
+      </div>
+
+      <!-- STEP 3: FORMAT + QUALITY -->
+      <div class="section" id="fmtSec">
+        <p class="field-label">Output</p>
+        <div class="opts">
+          <div class="seg" id="fmtSeg">
+            <button data-fmt="mp4" class="on">🎞️ Video (MP4)</button>
+            <button data-fmt="mp3">🎵 Audio (MP3)</button>
+          </div>
+          <div class="picker" id="qualityBox"><select id="quality"></select></div>
+          <div class="picker hide" id="bitrateBox">
+            <select id="bitrate">
+              <option value="320">320 kbps (best)</option>
+              <option value="256">256 kbps</option>
+              <option value="192" selected>192 kbps</option>
+              <option value="128">128 kbps (small)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="seg cut" id="cutSeg" title="Exact = frame-accurate (re-encodes, slower). Fast = snaps to nearest keyframe (no re-encode, near-instant).">
+          <button data-cut="exact" class="on">🎯 Exact cut</button>
+          <button data-cut="fast">⚡ Fast cut</button>
+        </div>
+
+        <button class="go" id="goBtn">⬇️ Download clip</button>
+
+        <div class="progress" id="progress">
+          <div class="bar"><div class="fillbar" id="fillbar"></div></div>
+          <div class="ptext" id="ptext"></div>
+        </div>
+        <div class="status" id="status"></div>
+      </div>
+    </div>
+    <div class="hint">Tip: drag the slider, type exact times, use ▲▼ to nudge by a second, or play the video and grab the current moment. Only download content you have rights to.</div>
+
+    <details class="guide">
+      <summary>ℹ️ What do these options mean?</summary>
+      <div class="body">
+        <dl>
+          <dt>🔗 YouTube link</dt>
+          <dd>Paste any YouTube URL (watch, <b>youtu.be</b>, Shorts). The video loads automatically so you can <b>confirm it's the right one</b> — title, channel, views and length appear, and you can play it right here.</dd>
+
+          <dt>▶ Set From / To from player time</dt>
+          <dd>Play the embedded video, pause at the moment you want, then click these to <b>capture the current playback position</b> as your start or end — no need to read timestamps by hand.</dd>
+
+          <dt>🎚️ Trim window slider</dt>
+          <dd>The two handles mark the <b>start</b> and <b>end</b> of your clip. Drag them, or type exact times in the <b>From</b> / <b>To</b> boxes (<b>mm:ss</b> or <b>h:mm:ss</b>). “Clip length” shows the resulting duration.</dd>
+
+          <dt>▲▼ Nudge</dt>
+          <dd>Bump a start/end time by <b>one second</b> at a time for fine, precise adjustments.</dd>
+
+          <dt>⏱ Quick presets</dt>
+          <dd><b>First 15s / 30s / 1 min</b> or <b>Whole video</b> — one-click ways to set a common window.</dd>
+
+          <dt>🎞️ Video (MP4) vs 🎵 Audio (MP3)</dt>
+          <dd><b>MP4</b> keeps picture + sound. <b>MP3</b> extracts audio only — great for music, podcasts or sound clips (smaller files).</dd>
+
+          <dt>📺 Quality (video only)</dt>
+          <dd>Maximum resolution to download — only the resolutions the video <b>actually offers</b> are listed. <b>Higher = sharper but larger and slower</b> (4K can be heavy). <b>Best available</b> grabs the top quality; <b>1080p</b> is a good all-round default.</dd>
+
+          <dt>🎵 Bitrate (audio only)</dt>
+          <dd>Audio quality for MP3. <b>320 kbps</b> = best sound, bigger file; <b>128 kbps</b> = smaller file, lower fidelity. <b>192 kbps</b> is a balanced default.</dd>
+
+          <dt>🎯 Exact cut vs ⚡ Fast cut</dt>
+          <dd><b>Exact</b> re-encodes the edges so the clip starts/ends precisely on your chosen times (frame-accurate, a bit slower). <b>Fast</b> copies without re-encoding — <b>near-instant</b>, but the cut snaps to the nearest keyframe so it can be off by a second or two.</dd>
+
+          <dt>⬇️ Download clip &amp; progress bar</dt>
+          <dd>Starts the job and shows live progress: <b>Downloading %</b> → <b>Processing</b> (trimming/encoding) → the file saves through your browser automatically. Any problem (private, region-locked, members-only video) is shown as a clear message.</dd>
+        </dl>
+        <div class="divider"></div>
+        <dd style="margin-top:14px">⚠️ <b>Please note:</b> use this only for content you have the rights to (your own videos, Creative Commons, etc.). Downloading copyrighted material may violate YouTube's Terms of Service.</dd>
+      </div>
+    </details>
+  </div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let duration = 0, fmt = "mp4", cut = "exact";
+
+    // ---------- theme (light / dark, remembered) ----------
+    const applyTheme = (t) => {
+      document.body.classList.toggle("dark", t === "dark");
+      const btn = $("themeBtn");
+      if (btn) btn.textContent = (t === "dark") ? "☀️" : "🌙";
+    };
+    let theme = localStorage.getItem("ytt-theme") || "dark";
+    applyTheme(theme);
+    $("themeBtn").addEventListener("click", () => {
+      theme = (theme === "dark") ? "light" : "dark";
+      localStorage.setItem("ytt-theme", theme);
+      applyTheme(theme);
+    });
+
+    const fmtTime = (sec) => {
+      sec = Math.max(0, Math.round(sec));
+      const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+      const p = (n)=>String(n).padStart(2,"0");
+      return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+    };
+    const parseTime = (t) => {
+      if (!t) return 0;
+      const parts = String(t).trim().split(":").map(Number);
+      if (parts.some(isNaN)) return null;
+      return parts.reduce((a,b)=>a*60+b, 0);
+    };
+    const fmtViews = (n) => n ? Intl.NumberFormat("en",{notation:"compact"}).format(n)+" views" : "";
+    const getVideoId = (url) => {
+      const m = url.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/);
+      return m ? m[1] : null;
+    };
+    const setStatus = (msg, kind="", spin=false) => {
+      $("status").className = "status " + kind;
+      $("status").innerHTML = (spin?'<span class="spin"></span>':"") + msg;
+    };
+
+    // ---------- YouTube IFrame player ----------
+    let player = null, ytReady = false, pendingVid = null;
+    window.onYouTubeIframeAPIReady = () => { ytReady = true; if (pendingVid) loadPlayer(pendingVid); };
+    function loadPlayer(vid) {
+      if (!ytReady) { pendingVid = vid; return; }
+      if (player && player.cueVideoById) { player.cueVideoById(vid); return; }
+      player = new YT.Player("player", {
+        videoId: vid,
+        playerVars: { rel:0, modestbranding:1, playsinline:1 },
+      });
+    }
+    function playerTime() {
+      return (player && player.getCurrentTime) ? Math.floor(player.getCurrentTime()) : null;
+    }
+
+    // ---------- auto-fetch info on paste / typing ----------
+    let infoTimer, lastUrl = "";
+    const triggerInfo = () => {
+      const url = $("url").value.trim();
+      if (url === lastUrl) return;
+      lastUrl = url;
+      if (!/^(https?:\/\/)?(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
+        $("preview").classList.remove("show"); $("urlBadge").textContent = ""; activate(false); return;
+      }
+      fetchInfo(url);
+    };
+    $("url").addEventListener("input", () => { clearTimeout(infoTimer); infoTimer = setTimeout(triggerInfo, 600); });
+    $("url").addEventListener("paste", () => setTimeout(triggerInfo, 50));
+    $("url").addEventListener("blur", triggerInfo);
+
+    async function fetchInfo(url) {
+      $("urlBadge").innerHTML = '<span class="spin"></span>';
+      setStatus("");
+      try {
+        const r = await fetch("/info", { method:"POST",
+          headers:{"Content-Type":"application/json"}, body:JSON.stringify({url}) });
+        const d = await r.json();
+        if (!r.ok) { $("urlBadge").textContent="⚠️"; setStatus(d.error||"Couldn't read video.","err"); activate(false); return; }
+        $("urlBadge").textContent = "✅";
+        $("title").textContent = d.title || "(untitled)";
+        $("sub").textContent = [d.uploader, fmtViews(d.view_count)].filter(Boolean).join(" · ");
+        $("durChip").textContent = fmtTime(d.duration||0);
+        $("preview").classList.add("show");
+        duration = d.duration || 0;
+        const vid = getVideoId(url); if (vid) loadPlayer(vid);
+        setupSlider(duration);
+        buildQuality(d.heights || []);
+        activate(true);
+      } catch(e) { $("urlBadge").textContent="⚠️"; setStatus("Network error: "+e.message,"err"); }
+    }
+    function activate(on) {
+      $("timeSec").classList.toggle("active", on);
+      $("fmtSec").classList.toggle("active", on);
+    }
+
+    // ---------- dual range slider ----------
+    const rs = $("rStart"), re = $("rEnd");
+    function setupSlider(dur) {
+      rs.max = re.max = Math.max(1, Math.floor(dur));
+      rs.value = 0; re.value = Math.floor(dur); syncFromSlider();
+    }
+    function syncFill() {
+      const max = Number(rs.max) || 1;
+      const a = Math.min(+rs.value, +re.value), b = Math.max(+rs.value, +re.value);
+      $("rangeFill").style.left = (a/max*100)+"%";
+      $("rangeFill").style.width = ((b-a)/max*100)+"%";
+    }
+    function syncFromSlider() {
+      if (+rs.value > +re.value - 1) {
+        if (document.activeElement === rs) rs.value = +re.value - 1; else re.value = +rs.value + 1;
+      }
+      $("startT").value = fmtTime(+rs.value);
+      $("endT").value = fmtTime(+re.value);
+      $("clipLen").textContent = fmtTime(+re.value - +rs.value);
+      syncFill();
+    }
+    rs.addEventListener("input", syncFromSlider);
+    re.addEventListener("input", syncFromSlider);
+
+    function setBound(which, secs) {
+      secs = Math.max(0, Math.min(secs, duration || secs));
+      if (which === "start") rs.value = Math.min(secs, +re.value - 1);
+      else re.value = Math.max(secs, +rs.value + 1);
+      syncFromSlider();
+    }
+    function commitText() {
+      let a = parseTime($("startT").value), b = parseTime($("endT").value);
+      if (a===null||b===null) { setStatus("Times must look like 1:23","err"); return; }
+      a = Math.max(0, Math.min(a, duration)); b = Math.max(0, Math.min(b, duration));
+      if (b <= a) b = Math.min(a+1, duration);
+      rs.value = a; re.value = b; syncFromSlider(); setStatus("");
+    }
+    $("startT").addEventListener("change", commitText);
+    $("endT").addEventListener("change", commitText);
+
+    // grab from player
+    $("grabStart").addEventListener("click", () => {
+      const t = playerTime(); if (t===null) return setStatus("Play the video first.","err"); setBound("start", t);
+    });
+    $("grabEnd").addEventListener("click", () => {
+      const t = playerTime(); if (t===null) return setStatus("Play the video first.","err"); setBound("end", t);
+    });
+    // nudge ▲▼
+    document.querySelectorAll(".nudge button").forEach(btn => btn.addEventListener("click", () => {
+      const which = btn.dataset.n, d = Number(btn.dataset.d);
+      setBound(which, (which==="start" ? +rs.value : +re.value) + d);
+    }));
+    // presets
+    $("presets").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      rs.value = 0;
+      re.value = (b.dataset.len === "full") ? Math.floor(duration) : Math.min(Number(b.dataset.len), Math.floor(duration||Number(b.dataset.len)));
+      syncFromSlider();
+    });
+
+    // ---------- quality dropdown ----------
+    function buildQuality(heights) {
+      const rungs = [2160,1440,1080,720,480,360];
+      const avail = rungs.filter(h => heights.length===0 || heights.some(x => x>=h));
+      const sel = $("quality"); sel.innerHTML = "";
+      const best = document.createElement("option");
+      best.value = "best"; best.textContent = "Best available"; sel.appendChild(best);
+      (avail.length?avail:rungs).forEach(h => {
+        const o = document.createElement("option");
+        o.value = String(h); o.textContent = h+"p" + (h>=2160?" (4K)":h>=1440?" (2K)":"");
+        sel.appendChild(o);
+      });
+      sel.value = avail.includes(1080) ? "1080" : "best";
+    }
+
+    // ---------- format toggle ----------
+    $("fmtSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      fmt = b.dataset.fmt;
+      [...$("fmtSeg").children].forEach(x => x.classList.toggle("on", x===b));
+      $("qualityBox").classList.toggle("hide", fmt==="mp3");
+      $("bitrateBox").classList.toggle("hide", fmt!=="mp3");
+    });
+
+    // ---------- cut-mode toggle ----------
+    $("cutSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      cut = b.dataset.cut;
+      [...$("cutSeg").children].forEach(x => x.classList.toggle("on", x===b));
+    });
+
+    // ---------- progress helpers ----------
+    const setBar = (pct, indet=false) => {
+      $("progress").classList.add("show");
+      const f = $("fillbar");
+      f.classList.toggle("indet", indet);
+      if (!indet) f.style.width = pct + "%";
+    };
+    const hideBar = () => { $("progress").classList.remove("show"); $("fillbar").classList.remove("indet"); };
+
+    // ---------- download (job + SSE progress) ----------
+    $("goBtn").addEventListener("click", async () => {
+      const url = $("url").value.trim();
+      const start = $("startT").value.trim(), end = $("endT").value.trim();
+      if (!url) return setStatus("Paste a YouTube link first.","err");
+      const body = { url, start, end, format:fmt, quality:$("quality").value,
+                     audio_bitrate:$("bitrate").value, fast:(cut==="fast") };
+      $("goBtn").disabled = true;
+      setStatus("Starting…","",true); setBar(0, true); $("ptext").textContent = "Preparing…";
+      try {
+        const r = await fetch("/start", { method:"POST",
+          headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+        const d = await r.json();
+        if (!r.ok) { setStatus(d.error||"Could not start.","err"); hideBar(); $("goBtn").disabled=false; return; }
+        listen(d.job_id);
+      } catch(e) { setStatus("Network error: "+e.message,"err"); hideBar(); $("goBtn").disabled=false; }
+    });
+
+    function listen(jobId) {
+      const es = new EventSource("/progress/" + jobId);
+      es.onmessage = (ev) => {
+        const j = JSON.parse(ev.data);
+        if (j.status === "running") {
+          setStatus("Working…","",true);
+          if (j.phase === "Processing") { setBar(100, true); $("ptext").textContent = "Processing (trimming/encoding)…"; }
+          else { setBar(j.percent, false); $("ptext").textContent = (j.phase||"Downloading") + " " + j.percent + "%"; }
+        } else if (j.status === "done") {
+          es.close(); setBar(100, false); $("ptext").textContent = "Saving…";
+          saveFile(jobId);
+        } else if (j.status === "error") {
+          es.close(); setStatus("❌ " + (j.error || "Failed."),"err"); hideBar(); $("goBtn").disabled = false;
+        }
+      };
+      es.onerror = () => { es.close(); setStatus("Lost connection to server.","err"); hideBar(); $("goBtn").disabled = false; };
+    }
+
+    async function saveFile(jobId) {
+      try {
+        const r = await fetch("/file/" + jobId);
+        if (!r.ok) { setStatus("File not ready.","err"); return; }
+        const blob = await r.blob();
+        let name = r.headers.get("X-Filename");
+        name = name ? decodeURIComponent(name) : "clip."+fmt;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+        setStatus("✅ Saved: "+name,"ok"); hideBar();
+      } catch(e) { setStatus("Network error: "+e.message,"err"); }
+      finally { $("goBtn").disabled = false; }
+    }
+  </script>
+</body>
+</html>
