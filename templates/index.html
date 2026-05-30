@@ -193,9 +193,7 @@
     </div>
 
     <div class="card">
-      {% if not ffmpeg_ok %}
-      <div class="warn">⚠️ ffmpeg wasn't found — trimming won't work until it's installed and the app restarts.</div>
-      {% endif %}
+      <div class="warn" id="ffmpegWarn" style="display:none"></div>
 
       <!-- STEP 1: URL -->
       <p class="field-label">YouTube link</p>
@@ -329,9 +327,29 @@
   </div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="config.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
+    // Base URL of the backend API. Empty = same origin (local Flask);
+    // set in config.js when the front-end is hosted apart from the backend.
+    const API_BASE = (window.API_BASE || "").replace(/\/$/, "");
     let duration = 0, fmt = "mp4", cut = "exact";
+
+    // ---------- backend health (ffmpeg availability / reachability) ----------
+    (async () => {
+      const warn = $("ffmpegWarn");
+      const show = (msg) => { warn.textContent = msg; warn.style.display = ""; };
+      try {
+        const r = await fetch(API_BASE + "/health");
+        if (!r.ok) throw new Error("bad status");
+        const d = await r.json();
+        if (!d.ffmpeg_ok)
+          show("⚠️ ffmpeg wasn't found on the server — trimming won't work until it's installed and the backend restarts.");
+      } catch (e) {
+        show("⚠️ Can't reach the backend" + (API_BASE ? " at " + API_BASE : "") +
+             ". Make sure it's deployed and API_BASE in config.js points to it.");
+      }
+    })();
 
     // ---------- theme (light / dark, remembered) ----------
     const applyTheme = (t) => {
@@ -403,7 +421,7 @@
       $("urlBadge").innerHTML = '<span class="spin"></span>';
       setStatus("");
       try {
-        const r = await fetch("/info", { method:"POST",
+        const r = await fetch(API_BASE + "/info", { method:"POST",
           headers:{"Content-Type":"application/json"}, body:JSON.stringify({url}) });
         const d = await r.json();
         if (!r.ok) { $("urlBadge").textContent="⚠️"; setStatus(d.error||"Couldn't read video.","err"); activate(false); return; }
@@ -534,7 +552,7 @@
       $("goBtn").disabled = true;
       setStatus("Starting…","",true); setBar(0, true); $("ptext").textContent = "Preparing…";
       try {
-        const r = await fetch("/start", { method:"POST",
+        const r = await fetch(API_BASE + "/start", { method:"POST",
           headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
         const d = await r.json();
         if (!r.ok) { setStatus(d.error||"Could not start.","err"); hideBar(); $("goBtn").disabled=false; return; }
@@ -543,7 +561,7 @@
     });
 
     function listen(jobId) {
-      const es = new EventSource("/progress/" + jobId);
+      const es = new EventSource(API_BASE + "/progress/" + jobId);
       es.onmessage = (ev) => {
         const j = JSON.parse(ev.data);
         if (j.status === "running") {
@@ -562,7 +580,7 @@
 
     async function saveFile(jobId) {
       try {
-        const r = await fetch("/file/" + jobId);
+        const r = await fetch(API_BASE + "/file/" + jobId);
         if (!r.ok) { setStatus("File not ready.","err"); return; }
         const blob = await r.blob();
         let name = r.headers.get("X-Filename");
